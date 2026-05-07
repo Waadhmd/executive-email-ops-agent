@@ -44,3 +44,7 @@ Gmail Trigger
 - Gmail API
 - Google Gemini API
 - JavaScript logic nodes
+
+ ## Workflow Screenshot
+ <img width="2420" height="1453" alt="workflow" src="https://github.com/user-attachments/assets/1fa3dff0-2348-4c50-9f8e-b217aa0d608e" />
+
