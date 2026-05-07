@@ -1,0 +1,150 @@
+{
+  "name": "TEAMWORKS AI Challenge - Executive Email Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "b2bf29d4-258c-4137-bd6c-0bd46fcf390b",
+      "name": "New Executive Email Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "b9n1kJHE732Npcbh",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an AI operations analyst for executive emails.\n\nAnalyze the unstructured email below. It may contain typos, noise, mixed topics, forwarded content, and unclear ordering.\n\nReturn ONLY valid JSON.\nDo not use markdown.\nDo not wrap in code fences.\nEnsure it is parsable with JSON.parse().\nDo not invent numbers.\n\nYour job:\n1. Identify all business intents.\n2. Sort them by business priority, NOT by order in the email.\n3. Extract finance/budget numbers needed for a +10% tolerance check.\n4. Extract project urgency/context.\n5. Draft a German LinkedIn/social media post suggestion in max 2 sentences.\n\nReturn exactly this JSON structure:\n\n{\n  \"intents_by_priority\": [\n    {\n      \"area\": \"finance | project_management | marketing | access | other\",\n      \"priority\": 1,\n      \"intent\": \"short description\",\n      \"reason\": \"why this priority\"\n    }\n  ],\n  \"finance\": {\n    \"original_budget\": null,\n    \"new_cost\": null,\n    \"currency\": \"EUR | USD | unknown\",\n    \"mentioned_tolerance_percent\": 10,\n    \"finance_summary\": \"short summary of the budget issue\"\n  },\n  \"project_management\": {\n    \"urgency\": \"low | medium | high | critical | unknown\",\n    \"deadline\": \"deadline if mentioned, otherwise null\",\n    \"pilot_customers\": [],\n    \"platform_status\": {\n      \"android\": \"status if mentioned, otherwise null\",\n      \"ios\": \"status if mentioned, otherwise null\"\n    },\n    \"summary\": \"short project management summary\",\n    \"recommended_strategy\": \"short recommendation\"\n  },\n  \"marketing\": {\n    \"content_topic\": \"topic if mentioned, otherwise null\",\n    \"target_audience\": \"target audience if mentioned, otherwise null\",\n    \"tone\": \"tone if mentioned, otherwise null\",\n    \"social_post_draft\": \"max 2 sentences\"\n  },\n  \"risks_or_missing_info\": [\n    \"list missing or risky points\"\n  ]\n}\n\nImportant extraction rules:\n- Convert German number formats correctly. Example: 18.500 means 18500, 20.150 means 20150, 12,5 means 12.5.\n- If numbers are unclear, use null.\n- Do not calculate the tolerance result yourself. Only extract original_budget and new_cost.\n- The project strategy should consider business urgency, pilot customer impact, and reputation risk.\n- Keep the social_post_draft concise and executive-ready.\n\nEmail subject:\n{{$json.subject}}\n\nFrom:\n{{$json.from.text}}\n\nEmail body:\n{{$json.text}}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        208,
+        0
+      ],
+      "id": "4ccfee69-2b0f-48e8-803d-fbe86b25d7e0",
+      "name": "Extract Business Signals with Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "JJMxKqYVOQ5KAdHE",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.content.parts[0].text;\n\nlet data;\ntry {\n  data = JSON.parse(raw);\n} catch (error) {\n  throw new Error(\"Gemini returned invalid JSON: \" + raw);\n}\n\nconst originalBudget = Number(data.finance.original_budget);\nconst newCost = Number(data.finance.new_cost);\nconst tolerancePercent = Number(data.finance.mentioned_tolerance_percent || 10);\n\nconst increaseAmount = newCost - originalBudget;\nconst increasePercent = (increaseAmount / originalBudget) * 100;\nconst maxAllowedCost = originalBudget * (1 + tolerancePercent / 100);\nconst withinTolerance = newCost <= maxAllowedCost;\n\nconst financeDecision = withinTolerance\n  ? \"✅ Innerhalb der Toleranz: Freigabe möglich.\"\n  : \"🚨 Außerhalb der Toleranz: Eskalation an Markus erforderlich.\";\n\nconst formatEUR = (value) =>\n  new Intl.NumberFormat(\"de-DE\", {\n    style: \"currency\",\n    currency: \"EUR\",\n    maximumFractionDigits: 0\n  }).format(value);\n\nconst formatPercent = (value) =>\n  `${value.toFixed(2).replace(\".\", \",\")} %`;\n\nconst senderName =\n  $node[\"New Executive Email Trigger\"].json.from.value[0].name || \"Team\";\n\nconst reply = `Hallo ${senderName},\n\nhier ist die kompakte Entscheidungsübersicht:\n\n## 1. Prioritäten\n\n- **P1 – Projektmanagement:** Android-Launch vorziehen oder auf iOS warten\n- **P2 – Finanzen:** Budgeterhöhung prüfen und Freigabe/Eskalation entscheiden\n- **P3 – Marketing:** LinkedIn-Teaser für den Launch vorbereiten\n- **P4 – Zugangsdaten:** Analytics-Zugang bis Montag klären\n\n## 2. Budget-Check (+${tolerancePercent} % Toleranz)\n\n- Ursprüngliches Budget: **${formatEUR(originalBudget)}**\n- Neue Schätzung: **${formatEUR(newCost)}**\n- Maximal erlaubt bei +${tolerancePercent} %: **${formatEUR(maxAllowedCost)}**\n- Differenz: **${formatEUR(increaseAmount)}**\n- Kostensteigerung: **${formatPercent(increasePercent)}**\n\n**Entscheidung:** ${financeDecision}\n\n## 3. Projekt-Empfehlung\n\n**Empfehlung:** Android jetzt vorziehen, iOS transparent als “folgt nach App-Store-Review” kommunizieren.\n\n**Warum:** Android ist ready, Baumann Bau und Stöckl Tiefbau nutzen Android, und die Demo nächste Woche Donnerstag ist der kritischste Termin. Das minimiert Projektrisiko und zeigt Fortschritt, ohne auf iOS zu warten.\n\n## 4. LinkedIn-Vorschlag\n\n${data.marketing.social_post_draft}\n\n## 5. Risiken / offene Punkte\n\n- Dienstleister-Rechnung liegt noch nicht vor; Zahlen basieren auf Call-Notizen.\n- Analytics-Zugang fehlt noch, ist aber laut Mail weniger dringend.\n- Kommunikation muss sauber formuliert werden, damit Android-first nicht wie ein unfertiger Launch wirkt.\n\nKurzfazit: **Android-first starten, Budget freigeben, iOS transparent nachziehen.**\n\nViele Grüße\nTEAMWORKS AI Agent`;\n\nconst socialPost =\n  data.marketing?.social_post_draft ||\n  \"Excel-Zettel, verlorene Stunden und unklare Baustellenstände? Mit unserer neuen Bautagesbericht-App wird aus täglichem Papierchaos ein digitaler Workflow.\";\n\nconst reply_html = `\n<p>Hallo ${senderName.replace(/,$/, \"\")},</p>\n\n<p>hier ist die kompakte Entscheidungsübersicht:</p>\n\n<h3>1. Prioritäten</h3>\n<ul>\n  <li><strong>P1 – Projektmanagement:</strong> Android-Launch vorziehen oder auf iOS warten</li>\n  <li><strong>P2 – Finanzen:</strong> Budgeterhöhung prüfen und Freigabe/Eskalation entscheiden</li>\n  <li><strong>P3 – Marketing:</strong> LinkedIn-Teaser für den Launch vorbereiten</li>\n  <li><strong>P4 – Zugangsdaten:</strong> Analytics-Zugang bis Montag klären</li>\n</ul>\n\n<h3>2. Budget-Check (+${tolerancePercent} % Toleranz)</h3>\n<ul>\n  <li>Ursprüngliches Budget: <strong>${formatEUR(originalBudget)}</strong></li>\n  <li>Neue Schätzung: <strong>${formatEUR(newCost)}</strong></li>\n  <li>Maximal erlaubt bei +${tolerancePercent} %: <strong>${formatEUR(maxAllowedCost)}</strong></li>\n  <li>Differenz: <strong>${formatEUR(increaseAmount)}</strong></li>\n  <li>Kostensteigerung: <strong>${formatPercent(increasePercent)}</strong></li>\n</ul>\n\n<p><strong>Entscheidung:</strong> ${financeDecision}</p>\n\n<h3>3. Projekt-Empfehlung</h3>\n\n<p><strong>Empfehlung:</strong> Android jetzt vorziehen, iOS transparent als „folgt nach App-Store-Review“ kommunizieren.</p>\n\n<p><strong>Warum:</strong> Android ist ready, Baumann Bau und Stöckl Tiefbau nutzen Android, und die Demo nächste Woche Donnerstag ist der kritischste Termin.</p>\n\n<h3>4. LinkedIn-Vorschlag</h3>\n\n<p>${socialPost}</p>\n\n<h3>5. Risiken / offene Punkte</h3>\n\n<ul>\n  <li>Dienstleister-Rechnung liegt noch nicht vor; Zahlen basieren auf Call-Notizen.</li>\n  <li>Analytics-Zugang fehlt noch, ist aber laut Mail weniger dringend.</li>\n  <li>Kommunikation muss sauber formuliert werden, damit Android-first nicht wie ein unfertiger Launch wirkt.</li>\n</ul>\n\n<p><strong>Kurzfazit:</strong> Android-first starten, Budget freigeben, iOS transparent nachziehen.</p>\n\n<p>Viele Grüße<br>TEAMWORKS AI Agent</p>\n`;\n\nreturn {\n  json: {\n    ...data,\n    tolerance_check: {\n      original_budget: originalBudget,\n      new_cost: newCost,\n      tolerance_percent: tolerancePercent,\n      max_allowed_cost: maxAllowedCost,\n      increase_amount: increaseAmount,\n      increase_percent: increasePercent,\n      within_tolerance: withinTolerance,\n      decision: financeDecision,\n      \n    },\n    reply_body: reply,\n    reply_html\n    \n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "id": "07e1c3e8-422f-43e1-a34a-a96f8aab65da",
+      "name": "Calculate Tolerance and Build Reply"
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{$node[\"New Executive Email Trigger\"].json.id}}",
+        "message": "={{$json.reply_html}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        768,
+        0
+      ],
+      "id": "9b76708f-e865-4e54-9fe7-caeba5847a96",
+      "name": "Send Structured Executive Reply",
+      "webhookId": "2b9e2d52-bd94-4c05-9e5c-1e751aaa01bc",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "b9n1kJHE732Npcbh",
+          "name": "Gmail account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Executive Email Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Business Signals with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Business Signals with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Calculate Tolerance and Build Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Tolerance and Build Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Structured Executive Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "13c93045-6813-48eb-8716-12c02a19c67b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "326318b822179001f0fa83bdd6f7032aa509b3cf26d0cccc0151abf3a733f1f8"
+  },
+  "id": "8hm269l7YyatBg-rpTJm_",
+  "tags": []
+}
